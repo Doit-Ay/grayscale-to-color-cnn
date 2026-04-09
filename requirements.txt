@@ -1,0 +1,12 @@
+torch
+torchvision
+torchaudio
+opencv-python
+Pillow
+scikit-image
+matplotlib
+tqdm
+flask
+fpdf2
+datasets
+huggingface_hub

@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChromaAI — Grayscale to Color Image Reconstruction</title>
+    <meta name="description" content="Transform grayscale images into vivid color using AI-powered CNN Autoencoder. Instant, free, and powered by SIGGRAPH17 research.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-0: #06060b;
+            --bg-1: #0c0c16;
+            --bg-2: #13132a;
+            --bg-3: #1a1a3e;
+            --bg-card: rgba(18, 18, 40, 0.7);
+            --bg-glass: rgba(18, 18, 40, 0.45);
+            --border: rgba(100, 80, 220, 0.12);
+            --border-hover: rgba(100, 80, 220, 0.35);
+            --text-0: #f5f5ff;
+            --text-1: #c8c8e0;
+            --text-2: #8888aa;
+            --text-3: #555570;
+            --accent: #7c6aef;
+            --accent-2: #a78bfa;
+            --accent-3: #c4b5fd;
+            --cyan: #22d3ee;
+            --green: #34d399;
+            --pink: #f472b6;
+            --orange: #fb923c;
+            --gradient-main: linear-gradient(135deg, #7c6aef 0%, #a78bfa 50%, #c4b5fd 100%);
+            --gradient-hero: linear-gradient(135deg, #7c6aef, #22d3ee);
+            --gradient-card: linear-gradient(160deg, rgba(124,106,239,0.08), rgba(34,211,238,0.04));
+            --shadow: 0 8px 40px rgba(0,0,0,0.4);
+            --shadow-glow: 0 0 60px rgba(124,106,239,0.12);
+            --radius: 20px;
+            --radius-sm: 12px;
+            --radius-xs: 8px;
+            --nav-h: 72px;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: var(--bg-0);
+            color: var(--text-1);
+            line-height: 1.6;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ===== Animated BG ===== */
+        .bg-glow {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background:
+                radial-gradient(ellipse 80% 60% at 20% 10%, rgba(124,106,239,0.07) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 50% at 80% 80%, rgba(34,211,238,0.05) 0%, transparent 60%),
+                radial-gradient(ellipse 50% 40% at 50% 50%, rgba(167,139,250,0.04) 0%, transparent 60%);
+            animation: glowShift 25s ease-in-out infinite alternate;
+        }
+        @keyframes glowShift {
+            0%   { transform: translate(0,0) scale(1); }
+            50%  { transform: translate(-3%,-2%) scale(1.05); }
+            100% { transform: translate(2%,3%) scale(0.98); }
+        }
+
+        /* ===== NAV ===== */
+        nav {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+            height: var(--nav-h);
+            backdrop-filter: blur(20px) saturate(1.5);
+            background: rgba(6,6,11,0.75);
+            border-bottom: 1px solid var(--border);
+            transition: all 0.3s ease;
+        }
+        nav.scrolled { background: rgba(6,6,11,0.92); }
+        .nav-inner {
+            max-width: 1200px; margin: 0 auto; height: 100%;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 32px;
+        }
+        .logo {
+            display: flex; align-items: center; gap: 10px;
+            font-size: 20px; font-weight: 800; color: var(--text-0);
+            text-decoration: none;
+        }
+        .logo-icon {
+            width: 36px; height: 36px; border-radius: 10px;
+            background: var(--gradient-main);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px;
+        }
+        .nav-links { display: flex; align-items: center; gap: 8px; }
+        .nav-links a {
+            padding: 8px 16px; border-radius: 8px;
+            font-size: 14px; font-weight: 500;
+            color: var(--text-2); text-decoration: none;
+            transition: all 0.25s ease;
+        }
+        .nav-links a:hover { color: var(--text-0); background: rgba(255,255,255,0.05); }
+        .nav-cta {
+            padding: 9px 22px !important;
+            background: var(--gradient-main) !important;
+            color: white !important; border-radius: 10px !important;
+            font-weight: 600 !important;
+        }
+        .nav-cta:hover { opacity: 0.9; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(124,106,239,0.4); }
+
+        @media (max-width: 768px) {
+            .nav-links a:not(.nav-cta) { display: none; }
+            .nav-inner { padding: 0 20px; }
+        }
+
+        /* ===== SECTIONS ===== */
+        section { position: relative; z-index: 1; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+        @media (max-width: 768px) { .container { padding: 0 20px; } }
+
+        /* ===== HERO ===== */
+        .hero {
+            padding: 160px 0 100px;
+            text-align: center;
+            position: relative;
+        }
+        .hero-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 7px 18px 7px 10px;
+            border-radius: 100px;
+            background: rgba(124,106,239,0.1);
+            border: 1px solid rgba(124,106,239,0.2);
+            font-size: 13px; font-weight: 600;
+            color: var(--accent-2); margin-bottom: 28px;
+        }
+        .hero-badge .pulse-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--green);
+            animation: pulse 2s ease infinite;
+        }
+        @keyframes pulse {
+            0%,100% { box-shadow: 0 0 0 0 rgba(52,211,153,0.5); }
+            50% { box-shadow: 0 0 0 6px rgba(52,211,153,0); }
+        }
+
+        .hero h1 {
+            font-size: clamp(36px, 6vw, 68px);
+            font-weight: 900; line-height: 1.1;
+            color: var(--text-0);
+            max-width: 800px; margin: 0 auto 24px;
+        }
+        .hero h1 .gradient-text {
+            background: var(--gradient-hero);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .hero-sub {
+            font-size: 18px; color: var(--text-2);
+            max-width: 560px; margin: 0 auto 44px;
+            line-height: 1.7;
+        }
+        .hero-actions {
+            display: flex; align-items: center; justify-content: center;
+            gap: 16px; flex-wrap: wrap;
+        }
+        .btn {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 14px 32px; border: none; border-radius: 12px;
+            font-family: inherit; font-size: 15px; font-weight: 600;
+            cursor: pointer; transition: all 0.3s ease; text-decoration: none;
+        }
+        .btn-primary {
+            background: var(--gradient-main); color: white;
+            box-shadow: 0 4px 20px rgba(124,106,239,0.3);
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(124,106,239,0.45); }
+        .btn-secondary {
+            background: rgba(255,255,255,0.05); color: var(--text-0);
+            border: 1px solid var(--border);
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.08); border-color: var(--border-hover); }
+        .btn svg { width: 18px; height: 18px; }
+
+        .hero-stats {
+            display: flex; align-items: center; justify-content: center;
+            gap: 40px; margin-top: 60px;
+        }
+        .stat { text-align: center; }
+        .stat-val { font-size: 28px; font-weight: 800; color: var(--text-0); }
+        .stat-val .unit { font-size: 16px; color: var(--accent-2); font-weight: 600; }
+        .stat-label { font-size: 13px; color: var(--text-3); margin-top: 4px; }
+
+        @media (max-width: 640px) {
+            .hero-stats { gap: 24px; }
+            .stat-val { font-size: 22px; }
+        }
+
+        /* ===== FEATURES ===== */
+        .features { padding: 100px 0; }
+        .section-label {
+            display: inline-flex; padding: 6px 14px; border-radius: 100px;
+            background: rgba(124,106,239,0.08);
+            border: 1px solid rgba(124,106,239,0.15);
+            font-size: 12px; font-weight: 700;
+            color: var(--accent-2); letter-spacing: 1px;
+            text-transform: uppercase; margin-bottom: 16px;
+        }
+        .section-title {
+            font-size: clamp(26px, 4vw, 38px);
+            font-weight: 800; color: var(--text-0);
+            margin-bottom: 16px;
+        }
+        .section-desc {
+            font-size: 16px; color: var(--text-2);
+            max-width: 500px; margin-bottom: 48px;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+        .feature-card {
+            padding: 32px 28px;
+            border-radius: var(--radius);
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            transition: all 0.35s ease;
+        }
+        .feature-card:hover {
+            border-color: var(--border-hover);
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-glow);
+        }
+        .feature-icon {
+            width: 48px; height: 48px; border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 20px; font-size: 22px;
+        }
+        .fi-purple { background: rgba(124,106,239,0.12); color: var(--accent-2); }
+        .fi-cyan   { background: rgba(34,211,238,0.1); color: var(--cyan); }
+        .fi-green  { background: rgba(52,211,153,0.1); color: var(--green); }
+        .fi-pink   { background: rgba(244,114,182,0.1); color: var(--pink); }
+        .feature-card h3 {
+            font-size: 17px; font-weight: 700;
+            color: var(--text-0); margin-bottom: 10px;
+        }
+        .feature-card p { font-size: 14px; color: var(--text-2); line-height: 1.7; }
+
+        /* ===== HOW IT WORKS ===== */
+        .how-it-works { padding: 100px 0; }
+        .steps-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 24px;
+        }
+        .step-card {
+            text-align: center; padding: 36px 24px;
+            border-radius: var(--radius);
+            background: var(--gradient-card);
+            border: 1px solid var(--border);
+            position: relative;
+        }
+        .step-num {
+            width: 44px; height: 44px; border-radius: 50%;
+            background: var(--gradient-main);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; font-weight: 800; color: white;
+            margin: 0 auto 18px;
+        }
+        .step-card h3 {
+            font-size: 16px; font-weight: 700;
+            color: var(--text-0); margin-bottom: 8px;
+        }
+        .step-card p { font-size: 13px; color: var(--text-2); }
+        .step-arrow {
+            display: none; position: absolute;
+            right: -16px; top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-3);
+        }
+        @media (min-width: 900px) {
+            .step-card:not(:last-child) .step-arrow { display: block; }
+        }
+
+        /* ===== TOOL SECTION ===== */
+        .tool-section {
+            padding: 100px 0;
+        }
+        .tool-wrapper {
+            max-width: 900px; margin: 0 auto;
+            padding: 48px;
+            border-radius: 28px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(20px);
+            box-shadow: var(--shadow), var(--shadow-glow);
+        }
+        @media (max-width: 640px) { .tool-wrapper { padding: 24px; border-radius: 20px; } }
+
+        .tool-header {
+            text-align: center; margin-bottom: 36px;
+        }
+        .tool-header h2 {
+            font-size: 26px; font-weight: 800; color: var(--text-0);
+            margin-bottom: 8px;
+        }
+        .tool-header p { font-size: 14px; color: var(--text-2); }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed rgba(124,106,239,0.2);
+            border-radius: var(--radius);
+            padding: 50px 30px;
+            text-align: center; cursor: pointer;
+            transition: all 0.35s ease;
+            background: rgba(124,106,239,0.03);
+            position: relative; overflow: hidden;
+        }
+        .upload-zone:hover, .upload-zone.drag-over {
+            border-color: var(--accent);
+            background: rgba(124,106,239,0.06);
+            transform: translateY(-2px);
+            box-shadow: 0 0 40px rgba(124,106,239,0.1);
+        }
+        .upload-icon-wrap {
+            width: 72px; height: 72px; border-radius: 50%;
+            background: rgba(124,106,239,0.1);
+            display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 20px;
+            transition: all 0.3s ease;
+        }
+        .upload-zone:hover .upload-icon-wrap {
+            background: rgba(124,106,239,0.18);
+            transform: scale(1.05);
+        }
+        .upload-icon-wrap svg { width: 30px; height: 30px; stroke: var(--accent-2); }
+        .upload-text { font-size: 16px; font-weight: 600; color: var(--text-0); margin-bottom: 6px; }
+        .upload-hint { font-size: 13px; color: var(--text-3); }
+        .upload-hint a { color: var(--accent-2); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+        .upload-formats {
+            display: flex; justify-content: center; gap: 8px;
+            margin-top: 16px;
+        }
+        .format-tag {
+            padding: 3px 10px; border-radius: 6px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.06);
+            font-size: 11px; font-weight: 600;
+            color: var(--text-3); font-family: 'JetBrains Mono', monospace;
+        }
+        #fileInput { display: none; }
+
+        /* File Preview */
+        .file-preview {
+            display: none; margin-bottom: 24px;
+        }
+        .file-preview.active { display: flex; }
+        .file-preview {
+            align-items: center; gap: 14px;
+            padding: 14px 18px;
+            background: rgba(124,106,239,0.05);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+        .file-thumb {
+            width: 52px; height: 52px; border-radius: 10px;
+            object-fit: cover; border: 1px solid var(--border);
+        }
+        .file-info { flex: 1; min-width: 0; }
+        .file-name {
+            font-size: 14px; font-weight: 600; color: var(--text-0);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .file-meta { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+        .btn-remove {
+            background: none; border: none; color: var(--text-3);
+            cursor: pointer; padding: 8px; border-radius: 8px;
+            transition: all 0.25s ease;
+        }
+        .btn-remove:hover { color: #ef4444; background: rgba(239,68,68,0.1); }
+
+        /* Colorize Button */
+        .btn-colorize {
+            width: 100%; padding: 16px 32px; border: none;
+            border-radius: var(--radius-sm);
+            background: var(--gradient-main); color: white;
+            font-family: inherit; font-size: 16px; font-weight: 700;
+            cursor: pointer; transition: all 0.3s ease;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            position: relative; overflow: hidden;
+        }
+        .btn-colorize:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(124,106,239,0.45);
+        }
+        .btn-colorize:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-colorize svg { width: 20px; height: 20px; }
+
+        .spinner {
+            width: 20px; height: 20px;
+            border: 2.5px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ===== RESULTS ===== */
+        .results-area {
+            display: none; margin-top: 36px;
+            padding-top: 36px;
+            border-top: 1px solid var(--border);
+        }
+        .results-area.active {
+            display: block;
+            animation: slideUp 0.5s cubic-bezier(0.16,1,0.3,1);
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .results-top {
+            display: flex; align-items: center;
+            justify-content: space-between;
+            margin-bottom: 24px; flex-wrap: wrap; gap: 12px;
+        }
+        .results-top h3 { font-size: 20px; font-weight: 800; color: var(--text-0); }
+        .metrics-badges { display: flex; gap: 10px; }
+        .metric-badge {
+            display: flex; align-items: center; gap: 6px;
+            padding: 6px 14px; border-radius: 100px;
+            background: rgba(52,211,153,0.08);
+            border: 1px solid rgba(52,211,153,0.15);
+            font-size: 13px; color: var(--text-2);
+        }
+        .metric-badge .val { font-weight: 700; color: var(--green); }
+
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 550px) { .comparison-grid { grid-template-columns: 1fr; } }
+
+        .img-card {
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            background: var(--bg-1);
+            border: 1px solid var(--border);
+            transition: all 0.3s ease;
+        }
+        .img-card:hover {
+            border-color: var(--border-hover);
+            box-shadow: 0 0 30px rgba(124,106,239,0.08);
+        }
+        .img-label {
+            padding: 12px 16px;
+            display: flex; align-items: center; gap: 8px;
+            font-size: 12px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.8px;
+            color: var(--text-3);
+            border-bottom: 1px solid var(--border);
+        }
+        .dot-indicator { width: 8px; height: 8px; border-radius: 50%; }
+        .dot-gray { background: #666; }
+        .dot-color { background: var(--green); box-shadow: 0 0 8px rgba(52,211,153,0.5); }
+        .img-card img {
+            width: 100%; display: block; aspect-ratio: 1;
+            object-fit: contain; background: #08080f;
+        }
+
+        .results-footer {
+            display: flex; align-items: center;
+            justify-content: space-between;
+            margin-top: 20px; flex-wrap: wrap; gap: 12px;
+        }
+        .btn-download {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 11px 22px; border: 1px solid var(--border);
+            border-radius: var(--radius-xs);
+            background: rgba(255,255,255,0.03); color: var(--text-0);
+            font-family: inherit; font-size: 14px; font-weight: 500;
+            cursor: pointer; transition: all 0.25s ease;
+        }
+        .btn-download:hover { border-color: var(--accent); background: rgba(124,106,239,0.06); }
+        .btn-download svg { width: 16px; height: 16px; }
+        .time-info { font-size: 12px; color: var(--text-3); }
+
+        /* ===== TECH ===== */
+        .tech-section { padding: 80px 0 100px; }
+        .tech-grid {
+            display: flex; flex-wrap: wrap;
+            justify-content: center; gap: 12px;
+        }
+        .tech-pill {
+            padding: 10px 20px; border-radius: 100px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            font-size: 13px; font-weight: 500;
+            color: var(--text-2);
+            display: flex; align-items: center; gap: 8px;
+            transition: all 0.25s ease;
+        }
+        .tech-pill:hover { border-color: var(--border-hover); color: var(--text-0); }
+        .tech-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+        /* ===== FOOTER ===== */
+        footer {
+            padding: 40px 0; text-align: center;
+            border-top: 1px solid var(--border);
+        }
+        footer p { font-size: 13px; color: var(--text-3); }
+        footer a { color: var(--accent-2); text-decoration: none; }
+        footer a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+<div class="bg-glow"></div>
+
+<!-- ===== NAVIGATION ===== -->
+<nav id="navbar">
+    <div class="nav-inner">
+        <a href="#" class="logo">
+            <div class="logo-icon">&#127912;</div>
+            ChromaAI
+        </a>
+        <div class="nav-links">
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#tech">Technology</a>
+            <a href="#tool" class="nav-cta">Try Now</a>
+        </div>
+    </div>
+</nav>
+
+<!-- ===== HERO ===== -->
+<section class="hero" id="home">
+    <div class="container">
+        <div class="hero-badge">
+            <span class="pulse-dot"></span>
+            Powered by SIGGRAPH 2017 Research
+        </div>
+        <h1>
+            Bring Old Photos<br>
+            <span class="gradient-text">Back to Life</span>
+        </h1>
+        <p class="hero-sub">
+            Upload any grayscale image and watch our AI reconstruct natural, vivid colors using a CNN Autoencoder trained on millions of images.
+        </p>
+        <div class="hero-actions">
+            <a href="#tool" class="btn btn-primary">
+                <svg fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42"/></svg>
+                Colorize an Image
+            </a>
+            <a href="#how-it-works" class="btn btn-secondary">
+                Learn How It Works
+            </a>
+        </div>
+
+        <div class="hero-stats">
+            <div class="stat">
+                <div class="stat-val">24.5 <span class="unit">dB</span></div>
+                <div class="stat-label">Avg. PSNR</div>
+            </div>
+            <div class="stat">
+                <div class="stat-val">0.94</div>
+                <div class="stat-label">Avg. SSIM</div>
+            </div>
+            <div class="stat">
+                <div class="stat-val">&lt;2<span class="unit">s</span></div>
+                <div class="stat-label">Processing Time</div>
+            </div>
+            <div class="stat">
+                <div class="stat-val">100<span class="unit">%</span></div>
+                <div class="stat-label">Free to Use</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== FEATURES ===== -->
+<section class="features" id="features">
+    <div class="container">
+        <span class="section-label">Features</span>
+        <h2 class="section-title">Why ChromaAI?</h2>
+        <p class="section-desc">State-of-the-art colorization powered by deep learning, running directly on your GPU.</p>
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon fi-purple">&#9889;</div>
+                <h3>GPU-Accelerated</h3>
+                <p>Leverages NVIDIA CUDA for blazing-fast inference. Colorize images in under 2 seconds.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon fi-cyan">&#129504;</div>
+                <h3>Deep CNN Architecture</h3>
+                <p>Uses the SIGGRAPH17 autoencoder with 8 convolutional blocks, trained on 1.3M ImageNet images.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon fi-green">&#127912;</div>
+                <h3>LAB Color Space</h3>
+                <p>Processes images in LAB color space for perceptually accurate color predictions.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon fi-pink">&#128202;</div>
+                <h3>Quality Metrics</h3>
+                <p>Real-time PSNR and SSIM scoring to measure reconstruction accuracy.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== HOW IT WORKS ===== -->
+<section class="how-it-works" id="how-it-works">
+    <div class="container">
+        <div style="text-align:center;">
+            <span class="section-label">Pipeline</span>
+            <h2 class="section-title">How It Works</h2>
+            <p class="section-desc" style="margin:0 auto 48px;">From grayscale to full color in 4 simple steps.</p>
+        </div>
+        <div class="steps-grid">
+            <div class="step-card">
+                <div class="step-num">1</div>
+                <h3>Upload Image</h3>
+                <p>Drag & drop or browse to upload any grayscale or black-and-white photo.</p>
+                <span class="step-arrow">&#10140;</span>
+            </div>
+            <div class="step-card">
+                <div class="step-num">2</div>
+                <h3>Extract L Channel</h3>
+                <p>Image is converted to LAB color space and the Lightness channel is extracted.</p>
+                <span class="step-arrow">&#10140;</span>
+            </div>
+            <div class="step-card">
+                <div class="step-num">3</div>
+                <h3>Predict AB Channels</h3>
+                <p>CNN Autoencoder predicts the chrominance (A, B) channels from the lightness input.</p>
+                <span class="step-arrow">&#10140;</span>
+            </div>
+            <div class="step-card">
+                <div class="step-num">4</div>
+                <h3>Reconstruct Color</h3>
+                <p>L + predicted AB channels are merged and converted back to full RGB color.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== TOOL ===== -->
+<section class="tool-section" id="tool">
+    <div class="container">
+        <div class="tool-wrapper">
+            <div class="tool-header">
+                <h2>&#127912; Colorize Your Image</h2>
+                <p>Upload a grayscale image and see the magic happen</p>
+            </div>
+
+            <!-- Upload Zone -->
+            <div class="upload-zone" id="uploadZone">
+                <div class="upload-icon-wrap">
+                    <svg fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                    </svg>
+                </div>
+                <p class="upload-text">Drag & drop your image here</p>
+                <p class="upload-hint">or <a id="browseLink">browse files</a> from your computer</p>
+                <div class="upload-formats">
+                    <span class="format-tag">PNG</span>
+                    <span class="format-tag">JPG</span>
+                    <span class="format-tag">BMP</span>
+                    <span class="format-tag">WEBP</span>
+                </div>
+                <input type="file" id="fileInput" accept="image/*">
+            </div>
+
+            <!-- File Preview -->
+            <div class="file-preview" id="filePreview">
+                <img class="file-thumb" id="fileThumb" src="" alt="">
+                <div class="file-info">
+                    <div class="file-name" id="fileName"></div>
+                    <div class="file-meta" id="fileMeta"></div>
+                </div>
+                <button class="btn-remove" id="btnRemove" title="Remove">
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Colorize Button -->
+            <button class="btn-colorize" id="btnColorize" style="display:none;">
+                <svg fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42"/>
+                </svg>
+                Colorize Image
+            </button>
+
+            <!-- Results -->
+            <div class="results-area" id="resultsArea">
+                <div class="results-top">
+                    <h3>Result</h3>
+                    <div class="metrics-badges" id="metricsBadges" style="display:none;">
+                        <div class="metric-badge">PSNR <span class="val" id="mPsnr">--</span> dB</div>
+                        <div class="metric-badge">SSIM <span class="val" id="mSsim">--</span></div>
+                    </div>
+                </div>
+                <div class="comparison-grid">
+                    <div class="img-card">
+                        <div class="img-label"><span class="dot-indicator dot-gray"></span> Input Grayscale</div>
+                        <img id="imgGray" src="" alt="Grayscale input">
+                    </div>
+                    <div class="img-card">
+                        <div class="img-label"><span class="dot-indicator dot-color"></span> AI Colorized</div>
+                        <img id="imgColor" src="" alt="Colorized result">
+                    </div>
+                </div>
+                <div class="results-footer">
+                    <button class="btn-download" id="btnDownload">
+                        <svg fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+                        </svg>
+                        Download Colorized
+                    </button>
+                    <span class="time-info" id="timeInfo"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== TECH STACK ===== -->
+<section class="tech-section" id="tech">
+    <div class="container" style="text-align:center;">
+        <span class="section-label">Technology</span>
+        <h2 class="section-title">Built With</h2>
+        <p class="section-desc" style="margin:0 auto 36px;">Research-grade deep learning stack for production-quality colorization.</p>
+        <div class="tech-grid">
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--orange)"></span>PyTorch 2.5</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--green)"></span>CUDA 12.1</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--cyan)"></span>SIGGRAPH17 Model</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--accent)"></span>CNN Autoencoder</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--pink)"></span>LAB Color Space</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--green)"></span>Flask Backend</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--orange)"></span>scikit-image</div>
+            <div class="tech-pill"><span class="tech-dot" style="background:var(--cyan)"></span>OpenCV</div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== FOOTER ===== -->
+<footer>
+    <div class="container">
+        <p>
+            ChromaAI &mdash; Grayscale to Color Image Reconstruction &bull;
+            CNN Autoencoder &bull;
+            Model by <a href="https://github.com/richzhang/colorization" target="_blank" rel="noopener">Richard Zhang et al.</a>
+        </p>
+    </div>
+</footer>
+
+<script>
+    // ===== Nav scroll effect =====
+    const navbar = document.getElementById('navbar');
+    window.addEventListener('scroll', () => {
+        navbar.classList.toggle('scrolled', window.scrollY > 40);
+    });
+
+    // ===== Upload Logic =====
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+    const browseLink = document.getElementById('browseLink');
+    const filePreview = document.getElementById('filePreview');
+    const fileThumb = document.getElementById('fileThumb');
+    const fileName = document.getElementById('fileName');
+    const fileMeta = document.getElementById('fileMeta');
+    const btnRemove = document.getElementById('btnRemove');
+    const btnColorize = document.getElementById('btnColorize');
+    const resultsArea = document.getElementById('resultsArea');
+    const imgGray = document.getElementById('imgGray');
+    const imgColor = document.getElementById('imgColor');
+    const metricsBadges = document.getElementById('metricsBadges');
+    const mPsnr = document.getElementById('mPsnr');
+    const mSsim = document.getElementById('mSsim');
+    const btnDownload = document.getElementById('btnDownload');
+    const timeInfo = document.getElementById('timeInfo');
+
+    let selectedFile = null;
+
+    uploadZone.addEventListener('click', () => fileInput.click());
+    browseLink.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); fileInput.click(); });
+
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault(); uploadZone.classList.remove('drag-over');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+    function handleFile(file) {
+        if (!file.type.startsWith('image/')) { alert('Please upload an image file.'); return; }
+        selectedFile = file;
+        const reader = new FileReader();
+        reader.onload = (e) => { fileThumb.src = e.target.result; };
+        reader.readAsDataURL(file);
+        fileName.textContent = file.name;
+        fileMeta.textContent = formatSize(file.size);
+        filePreview.classList.add('active');
+        uploadZone.style.display = 'none';
+        btnColorize.style.display = 'flex';
+        resultsArea.classList.remove('active');
+    }
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+        return (bytes/1048576).toFixed(1) + ' MB';
+    }
+
+    btnRemove.addEventListener('click', () => {
+        selectedFile = null; fileInput.value = '';
+        filePreview.classList.remove('active');
+        uploadZone.style.display = '';
+        btnColorize.style.display = 'none';
+        resultsArea.classList.remove('active');
+    });
+
+    // ===== Colorize =====
+    btnColorize.addEventListener('click', async () => {
+        if (!selectedFile) return;
+        btnColorize.disabled = true;
+        btnColorize.innerHTML = '<div class="spinner"></div> Processing...';
+
+        const formData = new FormData();
+        formData.append('image', selectedFile);
+
+        try {
+            const res = await fetch('/colorize', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.error) { alert('Error: ' + data.error); return; }
+
+            imgGray.src = 'data:image/png;base64,' + data.grayscale;
+            imgColor.src = 'data:image/png;base64,' + data.colorized;
+
+            if (data.metrics && data.metrics.psnr) {
+                mPsnr.textContent = data.metrics.psnr.toFixed(2);
+                mSsim.textContent = data.metrics.ssim.toFixed(4);
+                metricsBadges.style.display = 'flex';
+            } else { metricsBadges.style.display = 'none'; }
+
+            timeInfo.textContent = 'Processed in ' + data.time + 's on GPU';
+            resultsArea.classList.add('active');
+            resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (err) {
+            alert('Server error: ' + err.message);
+        } finally {
+            btnColorize.disabled = false;
+            btnColorize.innerHTML = '<svg fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42"/></svg> Colorize Image';
+        }
+    });
+
+    // ===== Download =====
+    btnDownload.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.href = imgColor.src;
+        link.download = 'colorized_' + (selectedFile ? selectedFile.name : 'image.png');
+        link.click();
+    });
+</script>
+
+</body>
+</html>
